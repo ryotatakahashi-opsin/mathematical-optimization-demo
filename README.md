@@ -44,7 +44,6 @@ docker-compose up
 
 起動後、以下のURLにアクセス：
 - Web UI: http://localhost:3000
-- Optimizer Service: http://localhost:8000
 
 ## 📁 プロジェクト構成
 
