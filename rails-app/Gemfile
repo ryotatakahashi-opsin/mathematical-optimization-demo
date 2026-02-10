@@ -1,0 +1,7 @@
+source 'https://rubygems.org'
+
+gem 'rack', '~> 3.0'
+gem 'rackup'
+gem 'webrick'
+gem 'httparty', '~> 0.21'
+gem 'json'

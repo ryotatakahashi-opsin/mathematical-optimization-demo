@@ -1,0 +1,103 @@
+<div class="container">
+  <a href="/" class="back">&larr; トップに戻る</a>
+  <h1>📅 シフト最適化</h1>
+
+  <div class="section">
+    <h2>概要</h2>
+    <p>スタッフのシフトスケジュールを <strong>自動で最適化</strong> します。</p>
+    <p>以下の制約を全て満たしつつ、できるだけスタッフの希望休を叶えるシフトを作成します。</p>
+    <ul>
+      <li>各日に必要な人数を確保する</li>
+      <li>各スタッフの週の勤務日数は2〜4日</li>
+      <li>希望休をできるだけ考慮する</li>
+    </ul>
+  </div>
+
+  <div class="section">
+    <h2>デモデータ</h2>
+
+    <h3>各日の必要人数</h3>
+    <table>
+      <thead><tr><th>月</th><th>火</th><th>水</th><th>木</th><th>金</th></tr></thead>
+      <tbody><tr><td>2人</td><td>3人</td><td>2人</td><td>3人</td><td>2人</td></tr></tbody>
+    </table>
+
+    <h3>スタッフの希望休（○ = 休みたい）</h3>
+    <table>
+      <thead><tr><th>スタッフ</th><th>月</th><th>火</th><th>水</th><th>木</th><th>金</th></tr></thead>
+      <tbody>
+        <tr><td>田中</td><td></td><td></td><td>○</td><td></td><td></td></tr>
+        <tr><td>鈴木</td><td></td><td>○</td><td></td><td></td><td>○</td></tr>
+        <tr><td>佐藤</td><td>○</td><td></td><td></td><td></td><td></td></tr>
+        <tr><td>高橋</td><td></td><td></td><td></td><td>○</td><td></td></tr>
+        <tr><td>渡辺</td><td></td><td></td><td></td><td></td><td>○</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="section">
+    <button id="run-btn" class="btn" onclick="runOptimization()">最適シフトを作成</button>
+    <div id="result" class="result hidden"></div>
+  </div>
+</div>
+
+<script>
+  async function runOptimization() {
+    const btn = document.getElementById('run-btn');
+    const resultDiv = document.getElementById('result');
+    btn.disabled = true;
+    btn.textContent = '計算中...';
+    resultDiv.classList.add('hidden');
+
+    try {
+      const res = await fetch('/optimize/shift', { method: 'POST' });
+      const data = await res.json();
+
+      const days = ['月', '火', '水', '木', '金'];
+      const staff = ['田中', '鈴木', '佐藤', '高橋', '渡辺'];
+      const dayOffRequests = {
+        '田中': {'水':1}, '鈴木': {'火':1,'金':1}, '佐藤': {'月':1},
+        '高橋': {'木':1}, '渡辺': {'金':1}
+      };
+
+      let scheduleHeader = '<th>スタッフ</th>' + days.map(d => '<th>' + d + '</th>').join('') + '<th>勤務日数</th>';
+      let scheduleRows = staff.map(s => {
+        let workDays = 0;
+        let cells = days.map(d => {
+          let val = data.schedule[s][d];
+          workDays += val;
+          let isOff = dayOffRequests[s] && dayOffRequests[s][d] === 1;
+          if (val === 1) {
+            return '<td class="shift-on">出勤</td>';
+          } else if (isOff) {
+            return '<td class="shift-off-granted">休 ✓</td>';
+          } else {
+            return '<td class="shift-off">休</td>';
+          }
+        }).join('');
+        return '<tr><td><strong>' + s + '</strong></td>' + cells + '<td>' + workDays + '日</td></tr>';
+      }).join('');
+
+      let grantedHtml = staff.map(s =>
+        '<span class="badge">' + s + ': ' + data.day_off_granted[s] + '件</span>'
+      ).join(' ');
+
+      resultDiv.innerHTML =
+        '<h2>最適化されたシフト表</h2>' +
+        '<div class="result-stats">' +
+          '<div class="stat"><span class="stat-label">処理時間</span><span class="stat-value">' + data.processing_time_ms + ' ms</span></div>' +
+        '</div>' +
+        '<table class="shift-table"><thead><tr>' + scheduleHeader + '</tr></thead>' +
+        '<tbody>' + scheduleRows + '</tbody></table>' +
+        '<h3>希望休が通った数</h3>' +
+        '<div class="badges">' + grantedHtml + '</div>';
+
+      resultDiv.classList.remove('hidden');
+    } catch (e) {
+      resultDiv.innerHTML = '<p class="error">エラーが発生しました: ' + e.message + '</p>';
+      resultDiv.classList.remove('hidden');
+    }
+    btn.disabled = false;
+    btn.textContent = '最適シフトを作成';
+  }
+</script>

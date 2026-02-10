@@ -1,0 +1,162 @@
+<div class="container">
+  <a href="/" class="back">&larr; トップに戻る</a>
+  <h1>🎒 ナップサック問題</h1>
+
+  <div class="section">
+    <h2>概要</h2>
+    <p>ナップサック問題とは「容量が決まったナップサック（リュック）に、価値と重さが異なるアイテムをどう詰めれば価値が最大になるか」という問題です。</p>
+    <p>同じ問題を <strong>2つのアプローチ</strong> で解いて比較します。</p>
+    <table class="compare-table">
+      <thead>
+        <tr><th></th><th>🔍 全探索</th><th>⚡ 数理最適化</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>手法</td><td>2<sup>n</sup>通り全て試す</td><td>OR-Toolsで賢く探索</td></tr>
+        <tr><td>結果</td><td colspan="2" style="text-align:center">同じ最適解が得られる</td></tr>
+        <tr><td>速度</td><td>データ数に応じて指数的に遅くなる</td><td>データ数が増えても高速</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="section">
+    <h2>デモデータ</h2>
+    <div class="item-count-control">
+      <label for="item-count">アイテム数:</label>
+      <select id="item-count" onchange="generateItems()">
+        <option value="10">10個</option>
+        <option value="15">15個</option>
+        <option value="20" selected>20個</option>
+        <option value="25">25個（全探索は時間がかかります）</option>
+      </select>
+      <span id="count-info" class="count-info"></span>
+    </div>
+    <p>ナップサック容量: <strong id="capacity-display"></strong></p>
+    <table>
+      <thead>
+        <tr><th>アイテム</th><th>価値</th><th>重さ</th></tr>
+      </thead>
+      <tbody id="items-table"></tbody>
+    </table>
+  </div>
+
+  <div class="section">
+    <div class="btn-group">
+      <button id="btn-bruteforce" class="btn btn-bruteforce" onclick="runBruteforce()">🔍 全探索で解く</button>
+      <button id="btn-optimize" class="btn btn-optimize" onclick="runOptimize()">⚡ 数理最適化で解く</button>
+    </div>
+
+    <div class="results-container">
+      <div id="result-bruteforce" class="result-panel hidden">
+        <h2 class="result-title result-title-bruteforce">🔍 全探索の結果</h2>
+        <div id="result-bruteforce-content"></div>
+      </div>
+      <div id="result-optimize" class="result-panel hidden">
+        <h2 class="result-title result-title-optimize">⚡ 数理最適化の結果</h2>
+        <div id="result-optimize-content"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  let currentItems = [];
+  let currentCapacity = 50;
+
+  function generateItems() {
+    const n = parseInt(document.getElementById('item-count').value);
+    currentCapacity = n * 5;
+    document.getElementById('capacity-display').textContent = currentCapacity;
+    document.getElementById('count-info').textContent =
+      '→ 全探索の組み合わせ数: ' + Math.pow(2, n).toLocaleString() + ' 通り';
+
+    currentItems = [];
+    for (let i = 0; i < n; i++) {
+      currentItems.push({
+        name: 'アイテム' + String.fromCharCode(65 + (i % 26)) + (i >= 26 ? Math.floor(i / 26) : ''),
+        value: Math.floor(Math.random() * 150) + 10,
+        weight: Math.floor(Math.random() * 30) + 3
+      });
+    }
+
+    const tbody = document.getElementById('items-table');
+    tbody.innerHTML = currentItems.map(item =>
+      '<tr><td>' + item.name + '</td><td>' + item.value + '</td><td>' + item.weight + '</td></tr>'
+    ).join('');
+
+    document.getElementById('result-bruteforce').classList.add('hidden');
+    document.getElementById('result-optimize').classList.add('hidden');
+  }
+
+  function renderResult(data, containerId, isBruteforce) {
+    const container = document.getElementById(containerId);
+    let itemsHtml = data.selected_items.map(item =>
+      '<tr><td>' + item.name + '</td><td>' + item.value + '</td><td>' + item.weight + '</td></tr>'
+    ).join('');
+    let totalWeight = data.selected_items.reduce((sum, item) => sum + item.weight, 0);
+
+    let statsHtml =
+      '<div class="result-stats">' +
+        '<div class="stat"><span class="stat-label">合計価値</span><span class="stat-value highlight">' + data.total_value + '</span></div>' +
+        '<div class="stat"><span class="stat-label">処理時間</span><span class="stat-value highlight">' + data.processing_time_ms + ' ms</span></div>';
+
+    if (isBruteforce) {
+      statsHtml += '<div class="stat"><span class="stat-label">探索した組み合わせ数</span><span class="stat-value">' + data.combinations_checked.toLocaleString() + ' 通り</span></div>';
+    }
+    statsHtml += '</div>';
+
+    container.innerHTML = statsHtml +
+      '<h3>選択されたアイテム（合計重さ: ' + totalWeight + ' / ' + currentCapacity + '）</h3>' +
+      '<table><thead><tr><th>アイテム</th><th>価値</th><th>重さ</th></tr></thead>' +
+      '<tbody>' + itemsHtml + '</tbody></table>';
+  }
+
+  async function runBruteforce() {
+    const btn = document.getElementById('btn-bruteforce');
+    const panel = document.getElementById('result-bruteforce');
+    const content = document.getElementById('result-bruteforce-content');
+    btn.disabled = true;
+    btn.textContent = '計算中...（全パターン探索中）';
+    content.innerHTML = '<p class="computing">全パターンを探索しています...</p>';
+    panel.classList.remove('hidden');
+
+    try {
+      const res = await fetch('/optimize/knapsack/bruteforce', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items: currentItems, capacity: currentCapacity })
+      });
+      const data = await res.json();
+      renderResult(data, 'result-bruteforce-content', true);
+    } catch (e) {
+      content.innerHTML = '<p class="error">エラーが発生しました: ' + e.message + '</p>';
+    }
+    btn.disabled = false;
+    btn.textContent = '🔍 全探索で解く';
+  }
+
+  async function runOptimize() {
+    const btn = document.getElementById('btn-optimize');
+    const panel = document.getElementById('result-optimize');
+    const content = document.getElementById('result-optimize-content');
+    btn.disabled = true;
+    btn.textContent = '計算中...';
+    content.innerHTML = '<p class="computing">最適化計算中...</p>';
+    panel.classList.remove('hidden');
+
+    try {
+      const res = await fetch('/optimize/knapsack', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items: currentItems, capacity: currentCapacity })
+      });
+      const data = await res.json();
+      renderResult(data, 'result-optimize-content', false);
+    } catch (e) {
+      content.innerHTML = '<p class="error">エラーが発生しました: ' + e.message + '</p>';
+    }
+    btn.disabled = false;
+    btn.textContent = '⚡ 数理最適化で解く';
+  }
+
+  generateItems();
+</script>

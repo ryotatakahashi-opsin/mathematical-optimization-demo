@@ -1,0 +1,22 @@
+version: '3.8'
+
+services:
+  optimizer-service:
+    build: ./optimizer-service
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  rails-app:
+    build: ./rails-app
+    ports:
+      - "3000:3000"
+    depends_on:
+      optimizer-service:
+        condition: service_healthy
+    environment:
+      - OPTIMIZER_SERVICE_URL=http://optimizer-service:8000
